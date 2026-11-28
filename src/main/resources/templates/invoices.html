@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Invoices')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <div th:replace="~{layout :: messages}"></div>
+    <div class="bar">
+        <h1>Invoices</h1>
+        <a class="button" th:if="${isSupplier}" th:href="@{/ui/invoices/new}">Submit invoice</a>
+    </div>
+    <form method="get" th:action="@{/ui/invoices}" class="filter">
+        <label>Status
+            <select name="status" onchange="this.form.submit()">
+                <option value="">all</option>
+                <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${s == status}">S</option>
+            </select>
+        </label>
+    </form>
+    <table>
+        <thead><tr><th>Number</th><th>Supplier</th><th>Status</th><th class="num">Total</th><th class="num">Payable</th><th>Due</th></tr></thead>
+        <tbody>
+        <tr th:each="i : ${invoices}">
+            <td><a th:href="@{/ui/invoices/{id}(id=${i.id()})}" th:text="${i.invoiceNumber()}">INV</a></td>
+            <td th:text="${names[i.supplierId()]}">supplier</td>
+            <td><span class="status" th:classappend="${i.status()}" th:text="${i.status()}">S</span></td>
+            <td class="num" th:text="${i.totalAmount().amount()}">0</td>
+            <td class="num" th:text="${i.payableAmount() != null ? i.payableAmount().amount() : '–'}">0</td>
+            <td th:text="${i.dueDate()}">date</td>
+        </tr>
+        <tr th:if="${#lists.isEmpty(invoices)}"><td colspan="6" class="muted">No invoices.</td></tr>
+        </tbody>
+    </table>
+    <p class="pager">
+        <a th:if="${page > 0}" th:href="@{/ui/invoices(page=${page - 1}, status=${status})}">&larr; newer</a>
+        <a th:if="${#lists.size(invoices) == 50}" th:href="@{/ui/invoices(page=${page + 1}, status=${status})}">older &rarr;</a>
+    </p>
+</main>
+</body>
+</html>

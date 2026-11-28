@@ -1,0 +1,59 @@
+# Local test of the whole system: docker compose up --build
+# GitLab secrets come from a .env file next to this file (never committed), see .env.example.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: invoices
+      POSTGRES_USER: invoices
+      POSTGRES_PASSWORD: invoices
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invoices -d invoices"]
+      interval: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio-secret
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - archive-data:/data
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/invoices
+      DB_USER: invoices
+      DB_PASSWORD: invoices
+      GITLAB_CLIENT_ID: ${GITLAB_CLIENT_ID}
+      GITLAB_CLIENT_SECRET: ${GITLAB_CLIENT_SECRET}
+      GITLAB_ROLE_GROUP_PREFIX: ${GITLAB_ROLE_GROUP_PREFIX:-largescaleit-2026/projects/group15}
+      DEMO_DATA: "true"
+      DEMO_SUPPLIER_A_GITLAB_ID: ${DEMO_SUPPLIER_A_GITLAB_ID:-}
+      DEMO_SUPPLIER_B_GITLAB_ID: ${DEMO_SUPPLIER_B_GITLAB_ID:-}
+      ARCHIVE_TYPE: s3
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minio
+      S3_SECRET_KEY: minio-secret
+      S3_BUCKET: invoice-archive
+
+volumes:
+  db-data:
+  archive-data:

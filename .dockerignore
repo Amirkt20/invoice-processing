@@ -1,0 +1,8 @@
+target/
+.git/
+.idea/
+.vscode/
+infra/
+*.md
+docker-compose.yml
+.env

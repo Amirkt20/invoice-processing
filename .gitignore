@@ -1,0 +1,12 @@
+target/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+.env
+.m2/
+infra/.terraform/
+infra/*.tfstate*
+infra/*.tfvars
+!infra/example.tfvars
+infra/plan.out

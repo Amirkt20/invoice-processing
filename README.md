@@ -1,0 +1,120 @@
+# Invoice Processing
+
+Group project for Large Scale IT and Cloud Computing (KEN3239/BCS3239).
+
+Suppliers submit invoices through a REST API. The service checks every invoice against the
+purchase order and the delivery record (three-way match), approves and pays correct invoices up to
+an approval limit by itself, and sends only the exceptions to people: mismatches to the AP Clerk,
+large amounts to the Finance Manager. Login is GitLab (OpenID Connect); roles are GitLab groups.
+
+| Part | Where |
+|---|---|
+| Business rules (no framework code) | `src/main/java/lsit/invoices/core` |
+| Use cases, one transaction each | `src/main/java/lsit/invoices/application` |
+| PostgreSQL, GitLab login, S3 archive | `src/main/java/lsit/invoices/infrastructure` |
+| REST API, error format, web pages | `src/main/java/lsit/invoices/api` |
+| Database schema (Flyway) | `src/main/resources/db/migration` |
+| Container | `Dockerfile`, `docker-compose.yml` |
+| Azure infrastructure (OpenTofu) | `infra/` |
+| Pipeline | `.gitlab-ci.yml` |
+
+## Run it locally
+
+Requirements: Java 21, Maven, PostgreSQL 16 (or Docker).
+
+**Database.** With Docker: `docker compose up -d db`. Without Docker (macOS):
+
+```bash
+brew install postgresql@16 && brew services start postgresql@16
+psql postgres -c "CREATE USER invoices WITH PASSWORD 'invoices' CREATEDB;"
+createdb -O invoices invoices
+createdb -O invoices invoices_test
+```
+
+**GitLab login.** Create the OAuth application once (see below), then:
+
+```bash
+export GITLAB_CLIENT_ID=...  GITLAB_CLIENT_SECRET=...
+export GITLAB_ROLE_GROUP_PREFIX=<full path of your group>
+export DEMO_DATA=true
+mvn spring-boot:run
+```
+
+Open http://localhost:8080 (web pages) or http://localhost:8080/swagger-ui/index.html (API).
+After the first login, `GET /me` shows your GitLab user id (`gitlabUserId`). Put it in
+`DEMO_SUPPLIER_A_GITLAB_ID` before the first start, or link it later as AP Clerk with
+`PUT /suppliers/{id}/gitlab-user`.
+
+The whole system with Docker: `cp .env.example .env`, fill it in, `docker compose up --build`.
+This also starts MinIO, and finished invoices are archived there (console: http://localhost:9001).
+
+## Tests
+
+```bash
+mvn test     # unit tests of the business rules, no database needed
+mvn verify   # + integration tests T01-T12 against PostgreSQL (database invoices_test)
+```
+
+## GitLab setup (once)
+
+1. Under `largescaleit-2026/projects` create the subgroup `group15` and invite the team members as **Owner**.
+   Create the project `invoice-processing` inside it.
+2. Create three subgroups: `role-supplier`, `role-apclerk`, `role-financemanager`.
+   Add each person **explicitly as Owner** of the subgroup(s) for the role(s) they test.
+   (The service reads the claim `https://gitlab.org/claims/groups/owner` by default; it only
+   lists groups where the user is Owner. Set `GITLAB_GROUP_CLAIMS=groups` to use plain membership.)
+3. In the group: *Settings > Applications*, add an application with scopes `openid profile email`
+   and the redirect URIs
+   `http://localhost:8080/login/oauth2/code/gitlab` and (after the first deploy)
+   `https://<azure address>/login/oauth2/code/gitlab`.
+4. In the project: *Settings > Repository > Deploy tokens*, create a token with `read_registry`
+   (Azure uses it to pull the image).
+5. *Settings > CI/CD > Variables* (masked): `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET`, `ARM_TENANT_ID`,
+   `ARM_SUBSCRIPTION_ID`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`, `REGISTRY_DEPLOY_USER`,
+   `REGISTRY_DEPLOY_TOKEN`, `GITLAB_ROLE_GROUP_PREFIX`.
+
+Azure (Azure for Students subscription), once:
+
+```bash
+az login
+az account show --query id -o tsv            # subscription id -> ARM_SUBSCRIPTION_ID
+# the subscription may not register services by itself
+az provider register --namespace Microsoft.App
+az provider register --namespace Microsoft.DBforPostgreSQL
+az provider register --namespace Microsoft.OperationalInsights
+# login for the pipeline (appId, password, tenant -> ARM_CLIENT_ID, ARM_CLIENT_SECRET, ARM_TENANT_ID)
+az ad sp create-for-rbac --name group15-invoices-ci --role Contributor \
+  --scopes /subscriptions/<subscription id>
+```
+
+Remove everything after grading: `az group delete --name <resource group from tofu output>`.
+
+## Pipeline
+
+| Stage | Job | When |
+|---|---|---|
+| build | `mvn compile` | every push and merge request |
+| test | `mvn verify` with a PostgreSQL service; `tofu fmt` + `tofu validate` | every push and merge request |
+| package | multi-stage Docker build, image tagged with the commit id, pushed to the GitLab registry | default branch |
+| deploy | `tofu plan` + `tofu apply`, state stored in GitLab | default branch |
+| verify | health check, deployed version = commit, API answers 401 without login | default branch |
+
+A second run with the same commit changes nothing on Azure (`tofu plan` shows no changes).
+
+## API
+
+| Method | Path | Role |
+|---|---|---|
+| POST | `/invoices` | Supplier |
+| GET | `/invoices?status=&page=&size=` | all (suppliers: own only) |
+| GET | `/invoices/{id}` | all (suppliers: own only, else 404) |
+| POST | `/invoices/{id}/review` | AP Clerk |
+| POST | `/invoices/{id}/approve` | Finance Manager |
+| POST | `/invoices/{id}/reject` | Finance Manager |
+| POST | `/invoices/{id}/payment/confirm` | Finance Manager |
+| POST, GET | `/purchase-orders`, `/purchase-orders/{id}` | AP Clerk (create), all (read) |
+| POST | `/purchase-orders/{id}/deliveries` | AP Clerk |
+| POST, GET, PUT | `/suppliers`, `/suppliers/{id}/gitlab-user` | AP Clerk |
+| GET | `/me` | logged in |
+
+Errors: `{status, code, message, timestamp}` with 400, 401, 403, 404 or 409.

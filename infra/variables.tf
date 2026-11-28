@@ -1,0 +1,90 @@
+variable "subscription_id" {
+  description = "Azure subscription to deploy into"
+  type        = string
+}
+
+variable "location" {
+  description = "Azure region"
+  type        = string
+  default     = "westeurope"
+}
+
+variable "name" {
+  description = "Prefix for all resource names"
+  type        = string
+  default     = "invoices"
+}
+
+variable "image" {
+  description = "Container image to run, tagged with the commit id (set by the pipeline)"
+  type        = string
+}
+
+variable "registry_server" {
+  description = "Container registry host, e.g. registry.gitlab.example.com"
+  type        = string
+}
+
+variable "registry_username" {
+  description = "GitLab deploy token user with read_registry"
+  type        = string
+  sensitive   = true
+}
+
+variable "registry_password" {
+  description = "GitLab deploy token with read_registry"
+  type        = string
+  sensitive   = true
+}
+
+variable "gitlab_url" {
+  type    = string
+  default = "https://gitlab.maastrichtuniversity.nl"
+}
+
+variable "gitlab_client_id" {
+  type      = string
+  sensitive = true
+}
+
+variable "gitlab_client_secret" {
+  type      = string
+  sensitive = true
+}
+
+variable "gitlab_role_group_prefix" {
+  description = "Full path of the GitLab group that contains the role subgroups"
+  type        = string
+}
+
+variable "approval_limit" {
+  description = "R7: invoices up to this amount are approved and paid automatically"
+  type        = string
+  default     = "5000.00"
+}
+
+variable "demo_data" {
+  type    = bool
+  default = true
+}
+
+variable "demo_supplier_a_gitlab_id" {
+  type    = string
+  default = ""
+}
+
+variable "demo_supplier_b_gitlab_id" {
+  type    = string
+  default = ""
+}
+
+variable "min_replicas" {
+  description = "Instances that always run. Sessions are in PostgreSQL, so more than one is fine."
+  type        = number
+  default     = 1
+}
+
+variable "max_replicas" {
+  type    = number
+  default = 3
+}

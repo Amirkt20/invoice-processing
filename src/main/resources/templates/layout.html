@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title} + ' · Invoice Processing'">Invoice Processing</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header th:fragment="header" class="top">
+    <a class="brand" th:href="@{/ui/invoices}">Invoice Processing</a>
+    <nav th:if="${user != null}">
+        <span class="who" th:text="${user.name()}">name</span>
+        <span class="role" th:each="r : ${user.roles()}" th:text="${r}">ROLE</span>
+        <a th:href="@{/swagger-ui/index.html}">API</a>
+        <form th:action="@{/logout}" method="post" class="inline"><button class="link">Log out</button></form>
+    </nav>
+</header>
+<div th:fragment="messages">
+    <p class="flash ok" th:if="${message}" th:text="${message}">ok</p>
+    <p class="flash err" th:if="${error}" th:text="${error}">error</p>
+</div>
+</body>
+</html>

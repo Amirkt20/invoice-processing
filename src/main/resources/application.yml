@@ -1,0 +1,104 @@
+# All secrets and everything that differs between laptop, pipeline and Azure comes from
+# environment variables. The defaults below are for local development with docker compose.
+
+spring:
+  application:
+    name: invoice-processing
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/invoices}
+    username: ${DB_USER:invoices}
+    password: ${DB_PASSWORD:invoices}
+
+  # The schema belongs to Flyway (src/main/resources/db/migration). Nothing else creates tables.
+  flyway:
+    enabled: true
+
+  # Login sessions are stored in PostgreSQL (tables created by Flyway V2), so any instance
+  # behind the load balancer can serve any request.
+  session:
+    jdbc:
+      initialize-schema: never
+    timeout: 8h
+
+  security:
+    oauth2:
+      client:
+        registration:
+          gitlab:
+            client-id: ${GITLAB_CLIENT_ID:not-configured}
+            client-secret: ${GITLAB_CLIENT_SECRET:not-configured}
+            client-name: GitLab
+            scope: openid,profile,email
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+        provider:
+          # Endpoints are written out instead of using issuer-uri: with issuer-uri Spring contacts
+          # GitLab while starting, so our service would not start whenever GitLab is slow or down.
+          gitlab:
+            authorization-uri: ${GITLAB_URL:https://gitlab.maastrichtuniversity.nl}/oauth/authorize
+            token-uri: ${GITLAB_URL:https://gitlab.maastrichtuniversity.nl}/oauth/token
+            user-info-uri: ${GITLAB_URL:https://gitlab.maastrichtuniversity.nl}/oauth/userinfo
+            jwk-set-uri: ${GITLAB_URL:https://gitlab.maastrichtuniversity.nl}/oauth/discovery/keys
+            user-name-attribute: sub
+
+server:
+  port: ${PORT:8080}
+  # Azure terminates HTTPS in front of the container; trust its X-Forwarded-* headers so that
+  # redirect URLs (GitLab login) are built with https and the public host name.
+  forward-headers-strategy: framework
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    version: ${APP_VERSION:local}
+
+springdoc:
+  swagger-ui:
+    # Swagger UI reads the XSRF-TOKEN cookie and sends it back as X-XSRF-TOKEN header
+    csrf:
+      enabled: true
+    operations-sorter: method
+    tags-sorter: alpha
+
+app:
+  invoices:
+    # R7: at or below this amount invoices are approved and paid without a person
+    approval-limit: ${APPROVAL_LIMIT:5000.00}
+
+  security:
+    # Claim(s) that hold the GitLab group paths, first one found wins (see README)
+    group-claims: ${GITLAB_GROUP_CLAIMS:https://gitlab.org/claims/groups/owner,groups}
+    supplier-group: ${GITLAB_ROLE_GROUP_PREFIX:largescaleit-2026/projects/group15}/role-supplier
+    ap-clerk-group: ${GITLAB_ROLE_GROUP_PREFIX:largescaleit-2026/projects/group15}/role-apclerk
+    finance-manager-group: ${GITLAB_ROLE_GROUP_PREFIX:largescaleit-2026/projects/group15}/role-financemanager
+
+  demo-data:
+    enabled: ${DEMO_DATA:false}
+    supplier-a-gitlab-id: ${DEMO_SUPPLIER_A_GITLAB_ID:}
+    supplier-b-gitlab-id: ${DEMO_SUPPLIER_B_GITLAB_ID:}
+
+  # Archive of finished invoices: "none" (default) or "s3"
+  archive:
+    type: ${ARCHIVE_TYPE:none}
+    s3:
+      bucket: ${S3_BUCKET:invoice-archive}
+      access-key: ${S3_ACCESS_KEY:}
+      secret-key: ${S3_SECRET_KEY:}
+      endpoint-url: ${S3_ENDPOINT:http://localhost:9000}
+      prefix: "invoices/"

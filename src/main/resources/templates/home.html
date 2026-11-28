@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Welcome')}"></head>
+<body>
+<main class="narrow">
+    <h1>Invoice Processing</h1>
+    <p>Suppliers submit invoices. The system checks each one against the purchase order and the delivery,
+        and pays correct invoices up to the approval limit by itself. People only handle the exceptions:
+        the AP Clerk reviews mismatches and the Finance Manager decides on large amounts.</p>
+    <p th:if="${loggedIn}"><a class="button" th:href="@{/ui/invoices}">Go to invoices</a></p>
+    <p th:unless="${loggedIn}"><a class="button" th:href="@{/oauth2/authorization/gitlab}">Log in with GitLab</a></p>
+    <p class="muted">REST API and documentation: <a th:href="@{/swagger-ui/index.html}">Swagger UI</a></p>
+</main>
+</body>
+</html>

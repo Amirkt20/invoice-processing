@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/invoices_test}
+    username: ${TEST_DB_USER:invoices}
+    password: ${TEST_DB_PASSWORD:invoices}
+
+app:
+  invoices:
+    approval-limit: 5000.00
+  demo-data:
+    enabled: true
+    supplier-a-gitlab-id: supplier-a
+    supplier-b-gitlab-id: supplier-b
+  archive:
+    type: none

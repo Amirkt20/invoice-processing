@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Submit invoice')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main class="narrow">
+    <div th:replace="~{layout :: messages}"></div>
+    <h1>Submit invoice</h1>
+    <form method="post" th:action="@{/ui/invoices}" class="form">
+        <label>Invoice number <input name="invoiceNumber" required maxlength="100"></label>
+        <label>Purchase order
+            <select name="purchaseOrderId" required>
+                <option th:each="o : ${orders}" th:value="${o.id()}"
+                        th:text="${o.poNumber() + ' – ' + o.itemDescription() + ' (' + o.quantityOrdered() + ' x ' + o.unitPrice().amount() + ')'}">PO</option>
+            </select>
+        </label>
+        <label>Quantity <input name="quantityInvoiced" type="number" min="1" step="1" required></label>
+        <label>Unit price (EUR) <input name="unitPrice" type="number" min="0.01" step="0.01" required></label>
+        <label>Due date <input name="dueDate" type="date" th:value="${defaultDueDate}" required></label>
+        <button class="button">Submit</button>
+    </form>
+</main>
+</body>
+</html>

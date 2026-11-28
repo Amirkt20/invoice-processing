@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Invoice')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+    <div th:replace="~{layout :: messages}"></div>
+    <p><a th:href="@{/ui/invoices}">&larr; all invoices</a></p>
+    <div class="bar">
+        <h1 th:text="'Invoice ' + ${invoice.invoiceNumber()}">Invoice</h1>
+        <span class="status big" th:classappend="${invoice.status()}" th:text="${invoice.status()}">S</span>
+    </div>
+
+    <dl class="facts">
+        <dt>Supplier</dt><dd th:text="${supplierName}">x</dd>
+        <dt>Quantity x unit price</dt><dd th:text="${invoice.quantityInvoiced() + ' x EUR ' + invoice.unitPrice().amount()}">x</dd>
+        <dt>Total billed</dt><dd th:text="'EUR ' + ${invoice.totalAmount().amount()}">x</dd>
+        <dt>Payable</dt><dd th:text="${invoice.payableAmount() != null ? 'EUR ' + invoice.payableAmount().amount() : '–'}">x</dd>
+        <dt>Due date</dt><dd th:text="${invoice.dueDate()}">x</dd>
+        <dt>Approval limit</dt><dd th:text="'EUR ' + ${limit.amount()}">x</dd>
+        <dt th:if="${invoice.rejectionReason()}">Rejection reason</dt><dd th:if="${invoice.rejectionReason()}" th:text="${invoice.rejectionReason()}">x</dd>
+        <dt th:if="${invoice.payment()}">Payment</dt>
+        <dd th:if="${invoice.payment()}" th:text="'EUR ' + ${invoice.payment().amount().amount()} + ' on ' + ${invoice.payment().paidDate()}">x</dd>
+    </dl>
+
+    <section class="actions" th:if="${canReview}">
+        <h2>Review mismatch</h2>
+        <form method="post" th:action="@{/ui/invoices/{id}/review(id=${invoice.id()})}" class="form row">
+            <input type="hidden" name="decision" value="ACCEPT">
+            <label>Payable amount (empty = delivered x order price)
+                <input name="payableAmount" type="number" min="0.01" step="0.01"></label>
+            <button class="button">Accept</button>
+        </form>
+        <form method="post" th:action="@{/ui/invoices/{id}/review(id=${invoice.id()})}" class="form row">
+            <input type="hidden" name="decision" value="REJECT">
+            <label>Reason <input name="reason" required maxlength="1000"></label>
+            <button class="button danger">Reject</button>
+        </form>
+    </section>
+
+    <section class="actions" th:if="${canDecide}">
+        <h2>Large invoice: your decision</h2>
+        <form method="post" th:action="@{/ui/invoices/{id}/approve(id=${invoice.id()})}" class="inline">
+            <button class="button">Approve</button>
+        </form>
+        <form method="post" th:action="@{/ui/invoices/{id}/reject(id=${invoice.id()})}" class="form row">
+            <label>Reason <input name="reason" required maxlength="1000"></label>
+            <button class="button danger">Reject</button>
+        </form>
+    </section>
+
+    <section class="actions" th:if="${canPay}">
+        <h2>Confirm payment</h2>
+        <form method="post" th:action="@{/ui/invoices/{id}/pay(id=${invoice.id()})}" class="inline">
+            <input type="hidden" name="version" th:value="${invoice.version()}">
+            <button class="button">Money sent: confirm payment</button>
+        </form>
+    </section>
+
+    <h2>History</h2>
+    <table>
+        <thead><tr><th>When (UTC)</th><th>From</th><th>To</th><th>By</th><th>Comment</th></tr></thead>
+        <tbody>
+        <tr th:each="h : ${invoice.history()}">
+            <td th:text="${#strings.substring(h.changedAt().toString(), 0, 19).replace('T', ' ')}">t</td>
+            <td th:text="${h.fromStatus() != null ? h.fromStatus() : ''}">f</td>
+            <td th:text="${h.toStatus()}">t</td>
+            <td th:text="${h.changedByName() != null ? h.changedByName() : h.changedBy()}">b</td>
+            <td th:text="${h.comment()}">c</td>
+        </tr>
+        </tbody>
+    </table>
+</main>
+</body>
+</html>

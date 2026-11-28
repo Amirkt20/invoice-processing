@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('No role')}"></head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main class="narrow">
+    <h1>You are logged in, but you have no role yet</h1>
+    <p>Roles come from GitLab groups. Ask the owner of the project group to add you as
+        <strong>Owner</strong> to one of the role subgroups (role-supplier, role-apclerk, role-financemanager),
+        then log out and in again.</p>
+    <p>Your GitLab user id (sub): <code th:text="${user.gitlabSubject()}">123</code></p>
+</main>
+</body>
+</html>

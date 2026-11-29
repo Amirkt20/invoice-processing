@@ -67,8 +67,9 @@ mvn verify   # + integration tests T01-T12 against PostgreSQL (database invoices
    and the redirect URIs
    `http://localhost:8080/login/oauth2/code/gitlab` and (after the first deploy)
    `https://<azure address>/login/oauth2/code/gitlab`.
-4. *Settings > CI/CD > Variables* (masked): `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET`, `ARM_TENANT_ID`,
-   `ARM_SUBSCRIPTION_ID`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`, `GITLAB_ROLE_GROUP_PREFIX`.
+4. *Settings > CI/CD > Variables*: `ARM_CLIENT_ID`, `ARM_TENANT_ID`, `ARM_SUBSCRIPTION_ID`
+   (from the Azure bootstrap below), `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` (masked),
+   `GITLAB_ROLE_GROUP_PREFIX`.
 5. A runner: the university has no shared runner, so we run our own on a Mac
    (`brew install gitlab-runner colima docker`, `colima start`, register with the docker executor,
    `--docker-privileged` for the image build).
@@ -77,22 +78,28 @@ The image goes to an Azure Container Registry created by OpenTofu, not to the Gi
 the GitLab registry (port 5050) is only reachable from inside the university network, so neither
 our runner at home nor Azure could use it.
 
-Azure (Azure for Students subscription), once:
+Azure (Azure for Students subscription), once, by the subscription Owner:
 
 ```bash
-az login
-az account show --query id -o tsv            # subscription id -> ARM_SUBSCRIPTION_ID
-# the subscription may not register services by itself
-az provider register --namespace Microsoft.App
-az provider register --namespace Microsoft.DBforPostgreSQL
-az provider register --namespace Microsoft.OperationalInsights
-az provider register --namespace Microsoft.ContainerRegistry
-# login for the pipeline (appId, password, tenant -> ARM_CLIENT_ID, ARM_CLIENT_SECRET, ARM_TENANT_ID)
-az ad sp create-for-rbac --name group15-invoices-ci --role Contributor \
-  --scopes /subscriptions/<subscription id>
+az login                                     # choose "Azure for Students"
+az account set --subscription <subscription id>
+for ns in Microsoft.App Microsoft.DBforPostgreSQL Microsoft.OperationalInsights \
+          Microsoft.ContainerRegistry Microsoft.ManagedIdentity; do
+  az provider register --namespace $ns
+done
+cd infra/bootstrap
+tofu init
+tofu apply -var subscription_id=<subscription id>
 ```
 
-Remove everything after grading: `az group delete --name <resource group from tofu output>`.
+The bootstrap creates a managed identity that trusts GitLab's OIDC token for the `main` branch of
+this project, gives it Contributor on the subscription and AcrPush on the registry, and creates the
+container registry. Students may not register applications in Entra ID (`az ad sp create-for-rbac`
+is refused), but a managed identity is an ordinary Azure resource, and it means the pipeline has
+**no Azure password or client secret at all**. Put the outputs `ARM_CLIENT_ID`, `ARM_TENANT_ID`
+and `ARM_SUBSCRIPTION_ID` into the CI/CD variables (they are identifiers, not secrets).
+
+Remove everything after grading: `az group delete --name <resource group from tofu output>` and `tofu destroy` in `infra/bootstrap`.
 
 ## Pipeline
 
@@ -100,7 +107,6 @@ Remove everything after grading: `az group delete --name <resource group from to
 |---|---|---|
 | build | `mvn compile` | every push and merge request |
 | test | `mvn verify` with a PostgreSQL service; `tofu fmt` + `tofu validate` | every push and merge request |
-| provision | `tofu apply -target` for the container registry only | default branch, Azure configured |
 | package | multi-stage Docker build for linux/amd64, image tagged with the commit id, pushed to the Azure registry | default branch |
 | deploy | `tofu plan` + `tofu apply`, state stored in GitLab | default branch, Azure configured |
 | verify | health check, deployed version = commit, API answers 401 without login | default branch, Azure configured |

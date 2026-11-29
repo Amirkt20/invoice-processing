@@ -6,7 +6,7 @@ variable "subscription_id" {
 variable "location" {
   description = "Azure region"
   type        = string
-  default     = "westeurope"
+  default     = "germanywestcentral"
 }
 
 variable "name" {
@@ -18,6 +18,12 @@ variable "name" {
 variable "image_tag" {
   description = "Tag of the image in the registry: the commit id (set by the pipeline)"
   type        = string
+}
+
+variable "shared_resource_group" {
+  description = "Resource group of the bootstrap (identity and registry)"
+  type        = string
+  default     = "rg-invoices-shared"
 }
 
 variable "registry_name" {

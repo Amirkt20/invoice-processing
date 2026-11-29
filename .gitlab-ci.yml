@@ -1,22 +1,22 @@
 # Pipeline: every push is built and tested; only the default branch is packaged and deployed.
 #
-#   build ──> test ──> provision ──> package ──> deploy ──> verify
-#   (all)     (all)    (main+Azure)  (main)      (main+Azure) (main+Azure)
+#   build ──> test ──> package ──> deploy ──> verify
+#   (all)     (all)    (main)      (main+Azure) (main+Azure)
 #
-# provision creates only the Azure Container Registry, so that package can push the image to it;
-# deploy then applies the rest. The GitLab registry of the university is not reachable from
-# outside the university network, so Azure could not pull from it.
+# Login to Azure WITHOUT any secret: GitLab issues an OIDC token for the job (id_tokens), and the
+# managed identity created by infra/bootstrap trusts exactly the main branch of this project.
+# The image goes to an Azure Container Registry: the GitLab registry of the university is not
+# reachable from outside the university network, so Azure could not pull from it.
 #
-# Needed CI/CD variables (Settings > CI/CD > Variables, masked):
-#   ARM_CLIENT_ID, ARM_CLIENT_SECRET, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID   Azure service principal
-#   GITLAB_CLIENT_ID, GITLAB_CLIENT_SECRET                                OAuth application for the login
+# Needed CI/CD variables (Settings > CI/CD > Variables):
+#   ARM_CLIENT_ID, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID   outputs of infra/bootstrap (not secret)
+#   GITLAB_CLIENT_ID, GITLAB_CLIENT_SECRET              OAuth application for the login (masked)
 #   GITLAB_ROLE_GROUP_PREFIX                                             group that contains role-supplier, role-apclerk, role-financemanager
 #   DEMO_SUPPLIER_A_GITLAB_ID, DEMO_SUPPLIER_B_GITLAB_ID                 optional
 
 stages:
   - build
   - test
-  - provision
   - package
   - deploy
   - verify
@@ -90,21 +90,38 @@ package:
     - docker:27-dind
   variables:
     DOCKER_TLS_CERTDIR: "/certs"
+  id_tokens:
+    ARM_OIDC_TOKEN:
+      aud: api://AzureADTokenExchange
   script:
     # Azure runs amd64; the runner may be an ARM machine, so the target platform is explicit
     - docker build --platform linux/amd64 -t "$IMAGE" .
     - |
-      if [ -n "$ARM_CLIENT_ID" ]; then
-        echo "$ARM_CLIENT_SECRET" | docker login "$ACR_SERVER" -u "$ARM_CLIENT_ID" --password-stdin
-        docker push "$IMAGE"
-      else
-        echo "Azure credentials are not configured yet: image built, not pushed"
+      if [ -z "$ARM_CLIENT_ID" ]; then
+        echo "Azure is not configured yet: image built, not pushed"
+        exit 0
       fi
+      apk add --no-cache curl jq > /dev/null
+      # 1. GitLab job token -> Entra access token of the pipeline identity (no secret involved)
+      aad_token=$(curl -fsS "https://login.microsoftonline.com/$ARM_TENANT_ID/oauth2/v2.0/token" \
+        -d client_id="$ARM_CLIENT_ID" -d grant_type=client_credentials \
+        -d scope=https://management.azure.com/.default \
+        -d client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer \
+        --data-urlencode client_assertion="$ARM_OIDC_TOKEN" | jq -r .access_token)
+      # 2. Entra token -> registry refresh token, 3. docker login with it
+      acr_token=$(curl -fsS "https://$ACR_SERVER/oauth2/exchange" \
+        -d grant_type=access_token -d service="$ACR_SERVER" -d tenant="$ARM_TENANT_ID" \
+        --data-urlencode access_token="$aad_token" | jq -r .refresh_token)
+      echo "$acr_token" | docker login "$ACR_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+      docker push "$IMAGE"
 
 .tofu:
   image:
     name: ghcr.io/opentofu/opentofu:1.10
     entrypoint: [""]
+  id_tokens:
+    ARM_OIDC_TOKEN:              # the azurerm provider reads this variable
+      aud: api://AzureADTokenExchange
   before_script:
     - cd "$TF_ROOT"
     - >
@@ -118,6 +135,7 @@ package:
       -backend-config="unlock_method=DELETE"
       -backend-config="retry_wait_min=5"
   variables:
+    ARM_USE_OIDC: "true"
     TF_VAR_subscription_id: "$ARM_SUBSCRIPTION_ID"
     TF_VAR_image_tag: "$CI_COMMIT_SHORT_SHA"
     TF_VAR_registry_name: "$ACR_NAME"
@@ -137,14 +155,6 @@ infra-validate:
   script:
     - tofu fmt -check -recursive
     - tofu validate
-
-provision:
-  stage: provision
-  extends: [.tofu, .deploy-rules]
-  resource_group: production
-  script:
-    # only the registry (and its resource group): the image has to be pushed before the app can start
-    - tofu apply -input=false -auto-approve -target=azurerm_container_registry.acr
 
 deploy:
   stage: deploy

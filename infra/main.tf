@@ -28,17 +28,13 @@ resource "azurerm_resource_group" "main" {
 }
 
 # ---- Image registry -------------------------------------------------------------------
+# Created once by infra/bootstrap (together with the identity the pipeline logs in as).
 # The GitLab registry of the university is only reachable from inside the university network,
-# so Azure could not pull from it. The registry lives next to the service instead.
-# The pipeline creates it first (tofu apply -target), pushes the image, then applies the rest.
+# so Azure could not pull from it; the registry lives in Azure instead.
 
-resource "azurerm_container_registry" "acr" {
+data "azurerm_container_registry" "acr" {
   name                = var.registry_name
-  resource_group_name = azurerm_resource_group.main.name
-  location            = azurerm_resource_group.main.location
-  sku                 = "Basic"
-  admin_enabled       = true # simple pull credentials for the container app
-  tags                = local.tags
+  resource_group_name = var.shared_resource_group
 }
 
 # ---- Database (the stateful part) ---------------------------------------------------------
@@ -94,14 +90,14 @@ resource "azurerm_container_app" "app" {
   tags                         = local.tags
 
   registry {
-    server               = azurerm_container_registry.acr.login_server
-    username             = azurerm_container_registry.acr.admin_username
+    server               = data.azurerm_container_registry.acr.login_server
+    username             = data.azurerm_container_registry.acr.admin_username
     password_secret_name = "registry-password"
   }
 
   secret {
     name  = "registry-password"
-    value = azurerm_container_registry.acr.admin_password
+    value = data.azurerm_container_registry.acr.admin_password
   }
   secret {
     name  = "db-password"
@@ -134,7 +130,7 @@ resource "azurerm_container_app" "app" {
 
     container {
       name   = "invoice-service"
-      image  = "${azurerm_container_registry.acr.login_server}/invoice-processing:${var.image_tag}"
+      image  = "${data.azurerm_container_registry.acr.login_server}/invoice-processing:${var.image_tag}"
       cpu    = 0.5
       memory = "1Gi"
 

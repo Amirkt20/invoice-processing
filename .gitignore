@@ -10,3 +10,7 @@ infra/*.tfstate*
 infra/*.tfvars
 !infra/example.tfvars
 infra/plan.out
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/.terraform.lock.hcl

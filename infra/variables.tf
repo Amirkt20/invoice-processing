@@ -15,26 +15,15 @@ variable "name" {
   default     = "invoices"
 }
 
-variable "image" {
-  description = "Container image to run, tagged with the commit id (set by the pipeline)"
+variable "image_tag" {
+  description = "Tag of the image in the registry: the commit id (set by the pipeline)"
   type        = string
 }
 
-variable "registry_server" {
-  description = "Container registry host, e.g. registry.gitlab.example.com"
+variable "registry_name" {
+  description = "Name of the Azure Container Registry (globally unique, letters and digits only). The pipeline pushes to <name>.azurecr.io"
   type        = string
-}
-
-variable "registry_username" {
-  description = "GitLab deploy token user with read_registry"
-  type        = string
-  sensitive   = true
-}
-
-variable "registry_password" {
-  description = "GitLab deploy token with read_registry"
-  type        = string
-  sensitive   = true
+  default     = "lsitgroup15invoices"
 }
 
 variable "gitlab_url" {

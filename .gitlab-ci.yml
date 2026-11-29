@@ -1,18 +1,22 @@
 # Pipeline: every push is built and tested; only the default branch is packaged and deployed.
 #
-#   build ──> test ──> package ──> deploy ──> verify
-#   (all)     (all)    (main)      (main)     (main)
+#   build ──> test ──> provision ──> package ──> deploy ──> verify
+#   (all)     (all)    (main+Azure)  (main)      (main+Azure) (main+Azure)
+#
+# provision creates only the Azure Container Registry, so that package can push the image to it;
+# deploy then applies the rest. The GitLab registry of the university is not reachable from
+# outside the university network, so Azure could not pull from it.
 #
 # Needed CI/CD variables (Settings > CI/CD > Variables, masked):
 #   ARM_CLIENT_ID, ARM_CLIENT_SECRET, ARM_TENANT_ID, ARM_SUBSCRIPTION_ID   Azure service principal
 #   GITLAB_CLIENT_ID, GITLAB_CLIENT_SECRET                                OAuth application for the login
-#   REGISTRY_DEPLOY_USER, REGISTRY_DEPLOY_TOKEN                          deploy token with read_registry (Azure pulls the image)
 #   GITLAB_ROLE_GROUP_PREFIX                                             group that contains role-supplier, role-apclerk, role-financemanager
 #   DEMO_SUPPLIER_A_GITLAB_ID, DEMO_SUPPLIER_B_GITLAB_ID                 optional
 
 stages:
   - build
   - test
+  - provision
   - package
   - deploy
   - verify
@@ -20,7 +24,9 @@ stages:
 variables:
   MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
   MAVEN_CLI: "-B --no-transfer-progress"
-  IMAGE: "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+  ACR_NAME: "lsitgroup15invoices"
+  ACR_SERVER: "$ACR_NAME.azurecr.io"
+  IMAGE: "$ACR_SERVER/invoice-processing:$CI_COMMIT_SHORT_SHA"
   TF_ROOT: "$CI_PROJECT_DIR/infra"
   TF_STATE_NAME: "production"
   TF_ADDRESS: "$CI_API_V4_URL/projects/$CI_PROJECT_ID/terraform/state/$TF_STATE_NAME"
@@ -85,12 +91,15 @@ package:
   variables:
     DOCKER_TLS_CERTDIR: "/certs"
   script:
-    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
-    # reuse the layers of the last image to speed up the build
-    - docker pull "$CI_REGISTRY_IMAGE:latest" || true
-    - docker build --cache-from "$CI_REGISTRY_IMAGE:latest" -t "$IMAGE" -t "$CI_REGISTRY_IMAGE:latest" .
-    - docker push "$IMAGE"
-    - docker push "$CI_REGISTRY_IMAGE:latest"
+    # Azure runs amd64; the runner may be an ARM machine, so the target platform is explicit
+    - docker build --platform linux/amd64 -t "$IMAGE" .
+    - |
+      if [ -n "$ARM_CLIENT_ID" ]; then
+        echo "$ARM_CLIENT_SECRET" | docker login "$ACR_SERVER" -u "$ARM_CLIENT_ID" --password-stdin
+        docker push "$IMAGE"
+      else
+        echo "Azure credentials are not configured yet: image built, not pushed"
+      fi
 
 .tofu:
   image:
@@ -110,10 +119,8 @@ package:
       -backend-config="retry_wait_min=5"
   variables:
     TF_VAR_subscription_id: "$ARM_SUBSCRIPTION_ID"
-    TF_VAR_image: "$IMAGE"
-    TF_VAR_registry_server: "$CI_REGISTRY"
-    TF_VAR_registry_username: "$REGISTRY_DEPLOY_USER"
-    TF_VAR_registry_password: "$REGISTRY_DEPLOY_TOKEN"
+    TF_VAR_image_tag: "$CI_COMMIT_SHORT_SHA"
+    TF_VAR_registry_name: "$ACR_NAME"
     TF_VAR_gitlab_url: "$CI_SERVER_URL"
     TF_VAR_gitlab_client_id: "$GITLAB_CLIENT_ID"
     TF_VAR_gitlab_client_secret: "$GITLAB_CLIENT_SECRET"
@@ -130,6 +137,14 @@ infra-validate:
   script:
     - tofu fmt -check -recursive
     - tofu validate
+
+provision:
+  stage: provision
+  extends: [.tofu, .deploy-rules]
+  resource_group: production
+  script:
+    # only the registry (and its resource group): the image has to be pushed before the app can start
+    - tofu apply -input=false -auto-approve -target=azurerm_container_registry.acr
 
 deploy:
   stage: deploy

@@ -27,6 +27,20 @@ resource "azurerm_resource_group" "main" {
   tags     = local.tags
 }
 
+# ---- Image registry -------------------------------------------------------------------
+# The GitLab registry of the university is only reachable from inside the university network,
+# so Azure could not pull from it. The registry lives next to the service instead.
+# The pipeline creates it first (tofu apply -target), pushes the image, then applies the rest.
+
+resource "azurerm_container_registry" "acr" {
+  name                = var.registry_name
+  resource_group_name = azurerm_resource_group.main.name
+  location            = azurerm_resource_group.main.location
+  sku                 = "Basic"
+  admin_enabled       = true # simple pull credentials for the container app
+  tags                = local.tags
+}
+
 # ---- Database (the stateful part) ---------------------------------------------------------
 
 resource "azurerm_postgresql_flexible_server" "db" {
@@ -80,14 +94,14 @@ resource "azurerm_container_app" "app" {
   tags                         = local.tags
 
   registry {
-    server               = var.registry_server
-    username             = var.registry_username
+    server               = azurerm_container_registry.acr.login_server
+    username             = azurerm_container_registry.acr.admin_username
     password_secret_name = "registry-password"
   }
 
   secret {
     name  = "registry-password"
-    value = var.registry_password
+    value = azurerm_container_registry.acr.admin_password
   }
   secret {
     name  = "db-password"
@@ -120,7 +134,7 @@ resource "azurerm_container_app" "app" {
 
     container {
       name   = "invoice-service"
-      image  = var.image
+      image  = "${azurerm_container_registry.acr.login_server}/invoice-processing:${var.image_tag}"
       cpu    = 0.5
       memory = "1Gi"
 
@@ -170,7 +184,7 @@ resource "azurerm_container_app" "app" {
       }
       env {
         name  = "APP_VERSION"
-        value = var.image
+        value = var.image_tag
       }
 
       startup_probe {

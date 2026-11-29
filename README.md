@@ -67,11 +67,15 @@ mvn verify   # + integration tests T01-T12 against PostgreSQL (database invoices
    and the redirect URIs
    `http://localhost:8080/login/oauth2/code/gitlab` and (after the first deploy)
    `https://<azure address>/login/oauth2/code/gitlab`.
-4. In the project: *Settings > Repository > Deploy tokens*, create a token with `read_registry`
-   (Azure uses it to pull the image).
-5. *Settings > CI/CD > Variables* (masked): `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET`, `ARM_TENANT_ID`,
-   `ARM_SUBSCRIPTION_ID`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`, `REGISTRY_DEPLOY_USER`,
-   `REGISTRY_DEPLOY_TOKEN`, `GITLAB_ROLE_GROUP_PREFIX`.
+4. *Settings > CI/CD > Variables* (masked): `ARM_CLIENT_ID`, `ARM_CLIENT_SECRET`, `ARM_TENANT_ID`,
+   `ARM_SUBSCRIPTION_ID`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`, `GITLAB_ROLE_GROUP_PREFIX`.
+5. A runner: the university has no shared runner, so we run our own on a Mac
+   (`brew install gitlab-runner colima docker`, `colima start`, register with the docker executor,
+   `--docker-privileged` for the image build).
+
+The image goes to an Azure Container Registry created by OpenTofu, not to the GitLab registry:
+the GitLab registry (port 5050) is only reachable from inside the university network, so neither
+our runner at home nor Azure could use it.
 
 Azure (Azure for Students subscription), once:
 
@@ -82,6 +86,7 @@ az account show --query id -o tsv            # subscription id -> ARM_SUBSCRIPTI
 az provider register --namespace Microsoft.App
 az provider register --namespace Microsoft.DBforPostgreSQL
 az provider register --namespace Microsoft.OperationalInsights
+az provider register --namespace Microsoft.ContainerRegistry
 # login for the pipeline (appId, password, tenant -> ARM_CLIENT_ID, ARM_CLIENT_SECRET, ARM_TENANT_ID)
 az ad sp create-for-rbac --name group15-invoices-ci --role Contributor \
   --scopes /subscriptions/<subscription id>
@@ -95,9 +100,10 @@ Remove everything after grading: `az group delete --name <resource group from to
 |---|---|---|
 | build | `mvn compile` | every push and merge request |
 | test | `mvn verify` with a PostgreSQL service; `tofu fmt` + `tofu validate` | every push and merge request |
-| package | multi-stage Docker build, image tagged with the commit id, pushed to the GitLab registry | default branch |
-| deploy | `tofu plan` + `tofu apply`, state stored in GitLab | default branch |
-| verify | health check, deployed version = commit, API answers 401 without login | default branch |
+| provision | `tofu apply -target` for the container registry only | default branch, Azure configured |
+| package | multi-stage Docker build for linux/amd64, image tagged with the commit id, pushed to the Azure registry | default branch |
+| deploy | `tofu plan` + `tofu apply`, state stored in GitLab | default branch, Azure configured |
+| verify | health check, deployed version = commit, API answers 401 without login | default branch, Azure configured |
 
 A second run with the same commit changes nothing on Azure (`tofu plan` shows no changes).
 

@@ -11,3 +11,8 @@ output "gitlab_redirect_uri" {
 output "resource_group" {
   value = azurerm_resource_group.main.name
 }
+
+output "registry" {
+  description = "Login server of the container registry"
+  value       = azurerm_container_registry.acr.login_server
+}

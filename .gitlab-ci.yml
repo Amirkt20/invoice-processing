@@ -155,16 +155,16 @@ smoke-test:
     entrypoint: [""]
   needs: [deploy]
   script:
-    # wait until the new revision is up (max ~5 minutes)
     - |
+      # wait until the new revision is up (max ~5 minutes)
       for i in $(seq 1 60); do
         if curl -fsS "$APP_URL/actuator/health" | grep -q '"UP"'; then echo "service is UP"; break; fi
         echo "waiting for $APP_URL ($i)"; sleep 5
       done
-    - curl -fsS "$APP_URL/actuator/health" | grep -q '"UP"'
-    # the deployed version is the commit we just built
-    - curl -fsS "$APP_URL/actuator/info" | grep -q "$CI_COMMIT_SHORT_SHA"
-    # the API is protected: without login we get 401, not data
-    - test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/json' "$APP_URL/invoices")" = "401"
-    # Swagger UI is reachable
-    - curl -fsS "$APP_URL/v3/api-docs" | grep -q "Invoice Processing API"
+    - |
+      # health, deployed version = this commit, API protected (401 without login), API description served
+      curl -fsS "$APP_URL/actuator/health" | grep -q '"UP"'
+      curl -fsS "$APP_URL/actuator/info" | grep -q "$CI_COMMIT_SHORT_SHA"
+      status=$(curl -s -o /dev/null -w '%{http_code}' -H 'Accept: application/json' "$APP_URL/invoices")
+      test "$status" = "401"
+      curl -fsS "$APP_URL/v3/api-docs" | grep -q "Invoice Processing API"

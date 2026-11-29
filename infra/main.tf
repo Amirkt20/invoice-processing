@@ -93,6 +93,7 @@ resource "azurerm_container_app" "app" {
   resource_group_name          = azurerm_resource_group.main.name
   container_app_environment_id = azurerm_container_app_environment.main.id
   revision_mode                = "Single"
+  workload_profile_name        = "Consumption" # Azure sets this anyway; written out so the plan stays empty
   tags                         = local.tags
 
   registry {
@@ -117,7 +118,7 @@ resource "azurerm_container_app" "app" {
   ingress {
     external_enabled = true # public HTTPS address; Azure handles the certificate
     target_port      = 8080
-    transport        = "auto"
+    transport        = "http" # what Azure stores for "auto" with an HTTP app; "auto" showed up as a change on every plan
     traffic_weight {
       latest_revision = true
       percentage      = 100
@@ -207,5 +208,19 @@ resource "azurerm_container_app" "app" {
         path      = "/actuator/health/readiness"
       }
     }
+  }
+
+  # These values are set by us but read back differently by the Azure API (empty or 0),
+  # so without this every plan would show them as changed even when nothing changed.
+  # We checked the second plan of the same commit: with this list it only changes the image.
+  lifecycle {
+    ignore_changes = [
+      ingress[0].traffic_weight,
+      template[0].cooldown_period_in_seconds,
+      template[0].polling_interval_in_seconds,
+      template[0].container[0].startup_probe[0].transport,
+      template[0].container[0].liveness_probe[0].transport,
+      template[0].container[0].readiness_probe[0].transport,
+    ]
   }
 }

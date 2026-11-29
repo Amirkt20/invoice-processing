@@ -99,6 +99,32 @@ is refused), but a managed identity is an ordinary Azure resource, and it means 
 **no Azure password or client secret at all**. Put the outputs `ARM_CLIENT_ID`, `ARM_TENANT_ID`
 and `ARM_SUBSCRIPTION_ID` into the CI/CD variables (they are identifiers, not secrets).
 
+Regions: Azure for Students only allows `germanywestcentral`, `switzerlandnorth`, `norwayeast`,
+`austriaeast` and `denmarkeast`. The smallest PostgreSQL size (B1ms) could only be created in
+`denmarkeast` for our subscription, so the database runs there (`db_location`) and the app in
+`switzerlandnorth` (`location`). Check first with
+`az postgres flexible-server list-skus --location <region>` if you use another subscription.
+
+## Try the live service
+
+Live: https://ca-invoices-mbqpfc.whitepond-e1df5a2d.switzerlandnorth.azurecontainerapps.io
+
+1. Log in with GitLab. `/me` shows your roles and your GitLab user id.
+2. As AP Clerk, link your id to demo supplier A in Swagger (*API* link at the top):
+   `PUT /suppliers/00000000-0000-0000-0000-000000000001/gitlab-user` with `{ "gitlabUserId": "<id>" }`.
+3. As that supplier, submit invoices against the demo orders:
+
+| Invoice | Order | Quantity × price | What happens |
+|---|---|---|---|
+| any number | PO-1001 | 500 × 10.00 | matched, approved and paid by the system (5,000 = limit) |
+| any number | PO-1002 | 200 × 45.00 | MISMATCH (order price 40). AP Clerk can accept up to 8,000, not more |
+| any number | PO-1004 | 100 × 80.00 | MATCHED, 8,000 > limit: Finance Manager approves, then confirms payment |
+| same number again | PO-1001 | 500 × 10.00 | REJECTED as duplicate |
+| any number | PO-1003 | 500 × 10.00 | MISMATCH (only 480 delivered) |
+
+Each order can be invoiced once (rule R1), so on the live system PO-1001 and PO-1002 are already used
+by our own test run. Locally, `docker compose down -v` gives a fresh database with all demo orders.
+
 Remove everything after grading: `az group delete --name <resource group from tofu output>` and `tofu destroy` in `infra/bootstrap`.
 
 ## Pipeline

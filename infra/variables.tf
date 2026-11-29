@@ -4,9 +4,9 @@ variable "subscription_id" {
 }
 
 variable "location" {
-  description = "Azure region"
+  description = "Azure region. Azure for Students allows only a few regions, and PostgreSQL flexible server is not offered to it in germanywestcentral."
   type        = string
-  default     = "germanywestcentral"
+  default     = "switzerlandnorth"
 }
 
 variable "name" {

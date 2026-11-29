@@ -9,6 +9,12 @@ variable "location" {
   default     = "switzerlandnorth"
 }
 
+variable "db_location" {
+  description = "Region for the PostgreSQL server. Azure for Students had no B1ms capacity in the other allowed regions, so the database lives in denmarkeast while the app stays in switzerlandnorth."
+  type        = string
+  default     = "denmarkeast"
+}
+
 variable "name" {
   description = "Prefix for all resource names"
   type        = string

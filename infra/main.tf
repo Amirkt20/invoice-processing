@@ -42,7 +42,7 @@ data "azurerm_container_registry" "acr" {
 resource "azurerm_postgresql_flexible_server" "db" {
   name                          = "psql-${local.base}"
   resource_group_name           = azurerm_resource_group.main.name
-  location                      = azurerm_resource_group.main.location
+  location                      = var.db_location
   version                       = "16"
   sku_name                      = "B_Standard_B1ms" # smallest burstable size, enough for the demo
   storage_mb                    = 32768

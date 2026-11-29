@@ -212,15 +212,16 @@ resource "azurerm_container_app" "app" {
 
   # These values are set by us but read back differently by the Azure API (empty or 0),
   # so without this every plan would show them as changed even when nothing changed.
-  # We checked the second plan of the same commit: with this list it only changes the image.
   lifecycle {
     ignore_changes = [
       ingress[0].traffic_weight,
       template[0].cooldown_period_in_seconds,
       template[0].polling_interval_in_seconds,
-      template[0].container[0].startup_probe[0].transport,
-      template[0].container[0].liveness_probe[0].transport,
-      template[0].container[0].readiness_probe[0].transport,
+      # The provider reads the probes back with transport or path missing, a different one on each run.
+      # We ignore the probe blocks as a whole; a changed probe has to be applied with -replace once.
+      template[0].container[0].startup_probe,
+      template[0].container[0].liveness_probe,
+      template[0].container[0].readiness_probe,
     ]
   }
 }

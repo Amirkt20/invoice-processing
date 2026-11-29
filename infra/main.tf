@@ -80,6 +80,12 @@ resource "azurerm_container_app_environment" "main" {
   resource_group_name = azurerm_resource_group.main.name
   location            = azurerm_resource_group.main.location
   tags                = local.tags
+
+  # Azure adds a "Consumption" workload profile by itself. Without this, every plan
+  # would try to remove it again and the second run would not be a no-op.
+  lifecycle {
+    ignore_changes = [workload_profile]
+  }
 }
 
 resource "azurerm_container_app" "app" {

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Error')}"></head>
+<body>
+<header class="top">
+    <a class="brand" th:href="@{/ui/invoices}">Invoice Processing</a>
+</header>
+<main class="narrow">
+    <h1 th:switch="${status}">
+        <span th:case="400">This page does not exist</span>
+        <span th:case="403">You are not allowed to see this page</span>
+        <span th:case="404">This page does not exist</span>
+        <span th:case="*">Something went wrong</span>
+    </h1>
+    <p th:if="${status == 400 or status == 404}">The link may be wrong, or the invoice id is not valid.</p>
+    <p th:if="${status == 403}">Your roles come from your GitLab groups. Ask the group owner if you need another role.</p>
+    <p th:if="${status != null and status >= 500}">The error was logged. Please try again in a moment.</p>
+    <p><a th:href="@{/ui/invoices}">Back to the invoice list</a></p>
+    <p class="muted">Status <span th:text="${status}">500</span></p>
+</main>
+</body>
+</html>

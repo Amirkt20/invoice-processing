@@ -71,4 +71,19 @@ class PagesAndDocsIT extends IntegrationTestBase {
                 .andExpect(jsonPath("$.roles[0]").value("SUPPLIER"))
                 .andExpect(jsonPath("$.supplierName").value("Textile Supplies B.V."));
     }
+
+    @Test
+    void invalidInvoiceIdShowsOurErrorPage() throws Exception {
+        mvc.perform(get("/ui/invoices/abc").with(supplierA()).accept(MediaType.TEXT_HTML))
+                .andExpect(status().isBadRequest());
+        // MockMvc stops at the 400 and does not follow the servlet container's forward to /error
+        // (a real server does). So we make that second request ourselves, with the status the
+        // container would have set.
+        mvc.perform(get("/error").with(supplierA()).accept(MediaType.TEXT_HTML)
+                        .requestAttr("jakarta.servlet.error.status_code", 400))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(containsString("This page does not exist")))
+                // our own templates/error.html, not Spring's default "Whitelabel Error Page"
+                .andExpect(content().string(not(containsString("Whitelabel"))));
+    }
 }

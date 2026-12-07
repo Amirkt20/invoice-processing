@@ -1,6 +1,7 @@
 package lsit.invoices.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -150,5 +151,26 @@ class InvoiceTest {
         assertEquals(InvoiceStatus.REJECTED, last.toStatus());
         assertEquals(CLERK.id(), last.changedBy());
         assertEquals(NOW, last.changedAt());
+    }
+
+    // ---- "is this invoice new?" (the repository decides insert or update with it) ----------------
+
+    @Test
+    void freshInvoiceIsNewUntilItIsSaved() {
+        Invoice i = invoice(10, "10");
+        assertTrue(i.isNew());
+        i.markSaved(0);
+        assertFalse(i.isNew());
+    }
+
+    @Test
+    void restoredInvoiceWithoutHistoryIsNotNew() {
+        // A list page loads invoices without their history. The old check (history vs. unsaved
+        // changes) took such an invoice for a new one and tried to insert it a second time.
+        Invoice loaded = Invoice.restore(UUID.randomUUID(), "INV-2", UUID.randomUUID(), UUID.randomUUID(),
+                10, Money.euro("10"), Money.euro("100"), null, InvoiceStatus.SUBMITTED, null,
+                TODAY.plusDays(30), SUPPLIER.id(), NOW, null, 0L, List.of(), null);
+        assertTrue(loaded.history().isEmpty());
+        assertFalse(loaded.isNew());
     }
 }
